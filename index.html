@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>語彙意味当てクイズ JP（公知慣用句 50）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  .fade-in { animation: fadeIn 0.3s ease-in; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .choice-btn { transition: all 0.15s ease; }
+  .choice-btn:hover:not(:disabled) { transform: translateY(-2px); }
+  .correct { background-color: #d1fae5 !important; border-color: #10b981 !important; }
+  .incorrect { background-color: #fee2e2 !important; border-color: #ef4444 !important; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+<div class="max-w-3xl mx-auto px-4 py-6">
+  <header class="mb-6">
+    <h1 class="text-2xl md:text-3xl font-bold text-indigo-700">語彙意味当てクイズ JP</h1>
+    <p class="text-sm text-slate-600 mt-1">公知慣用句・四字熟語・ことわざ 50 語</p>
+  </header>
+
+  <nav class="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="メインメニュー">
+    <button data-tab="quiz" class="tab-btn px-3 py-2 rounded bg-indigo-600 text-white text-sm">クイズ</button>
+    <button data-tab="favorites" class="tab-btn px-3 py-2 rounded bg-white border text-sm">お気に入り</button>
+    <button data-tab="history" class="tab-btn px-3 py-2 rounded bg-white border text-sm">学習履歴</button>
+    <button data-tab="review" class="tab-btn px-3 py-2 rounded bg-white border text-sm">苦手リプレイ</button>
+    <button data-tab="stats" class="tab-btn px-3 py-2 rounded bg-white border text-sm">統計</button>
+    <button data-tab="list" class="tab-btn px-3 py-2 rounded bg-white border text-sm">語彙一覧</button>
+  </nav>
+
+  <!-- クイズ画面 -->
+  <section id="tab-quiz" class="tab-content">
+    <div class="bg-white rounded-lg shadow p-4 mb-4">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <label class="text-sm">カテゴリ:</label>
+        <select id="categoryFilter" class="border rounded px-2 py-1 text-sm">
+          <option value="all">全て</option>
+          <option value="慣用句">慣用句</option>
+          <option value="四字熟語">四字熟語</option>
+          <option value="ことわざ">ことわざ</option>
+        </select>
+        <button id="newQuestionBtn" class="ml-auto px-3 py-1 bg-indigo-600 text-white rounded text-sm">次の問題</button>
+      </div>
+      <div id="quizArea" class="fade-in">
+        <div class="text-xs text-slate-500 mb-2"><span id="quizCategory"></span></div>
+        <div class="text-2xl md:text-3xl font-bold mb-4 text-center py-4 bg-slate-50 rounded" id="quizWord">―</div>
+        <p class="text-sm text-slate-600 mb-2">この語の意味として正しいものを選んでください</p>
+        <div id="choices" class="space-y-2"></div>
+        <div id="result" class="mt-4 hidden">
+          <div id="resultMsg" class="text-center font-bold text-lg mb-2"></div>
+          <div id="explanation" class="text-sm bg-amber-50 border-l-4 border-amber-400 p-3 rounded"></div>
+          <div class="flex gap-2 mt-3">
+            <button id="favBtn" class="flex-1 px-3 py-2 border rounded text-sm" aria-label="お気に入り切替">お気に入り追加</button>
+            <button id="nextBtn" class="flex-1 px-3 py-2 bg-indigo-600 text-white rounded text-sm">次へ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="text-sm text-slate-600">
+      今日の成績: <span id="todayScore">―</span>
+    </div>
+  </section>
+
+  <!-- お気に入り画面 -->
+  <section id="tab-favorites" class="tab-content hidden">
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="text-lg font-bold mb-2">お気に入り <span class="text-sm text-slate-500" id="favCount"></span> / 20</h2>
+      <div id="favList" class="space-y-2"></div>
+    </div>
+  </section>
+
+  <!-- 学習履歴 -->
+  <section id="tab-history" class="tab-content hidden">
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="text-lg font-bold mb-3">30 日学習履歴</h2>
+      <div id="historyGrid" class="grid grid-cols-7 gap-1 mb-4"></div>
+      <div id="historyDetail" class="text-sm space-y-1"></div>
+    </div>
+  </section>
+
+  <!-- 苦手リプレイ -->
+  <section id="tab-review" class="tab-content hidden">
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="text-lg font-bold mb-2">苦手リプレイ</h2>
+      <p class="text-sm text-slate-600 mb-3">誤答数の多い語の上位を出題します</p>
+      <button id="startReviewBtn" class="px-3 py-2 bg-rose-600 text-white rounded text-sm">苦手モード開始</button>
+      <div id="reviewList" class="mt-4 space-y-2"></div>
+    </div>
+  </section>
+
+  <!-- 統計 -->
+  <section id="tab-stats" class="tab-content hidden">
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="text-lg font-bold mb-3">累計統計</h2>
+      <div class="grid grid-cols-2 gap-3" id="statsGrid"></div>
+      <button id="resetBtn" class="mt-4 px-3 py-1 border border-rose-400 text-rose-600 rounded text-sm">全データリセット</button>
+    </div>
+  </section>
+
+  <!-- 語彙一覧 -->
+  <section id="tab-list" class="tab-content hidden">
+    <div class="bg-white rounded-lg shadow p-4">
+      <h2 class="text-lg font-bold mb-3">内蔵語彙 50</h2>
+      <div id="vocabList" class="space-y-2 text-sm"></div>
+    </div>
+  </section>
+
+  <div class="mt-6 p-3 bg-amber-50 border border-amber-200 rounded text-xs text-slate-700">
+    <strong>出典:</strong> 公知一般教養レベル・出典:広辞苑/慣用句辞典等一般参考<br>
+    <strong>注意:</strong> 娯楽・教育用途・厳密な語源/用法は辞書要確認
+  </div>
+
+  <footer class="mt-6 text-center text-xs text-slate-500">
+    ローカル処理のみ・外部送信なし
+  </footer>
+</div>
+
+<script>
+const PREFIX = 'app636_';
+const VOCAB = [
+  // 慣用句 (idiom) 17
+  {w:'温故知新', c:'四字熟語', m:'昔のことを研究し、そこから新しい知識や見解を得ること'},
+  {w:'初心忘るべからず', c:'ことわざ', m:'始めた頃の謙虚で真剣な気持ちを忘れてはならない'},
+  {w:'塞翁が馬', c:'ことわざ', m:'人生の幸不幸は予測できないものだ'},
+  {w:'一期一会', c:'四字熟語', m:'一生に一度の出会いとして大切にすること'},
+  {w:'雨垂れ石を穿つ', c:'ことわざ', m:'小さな努力でも続ければ大きな成果となる'},
+  {w:'七転び八起き', c:'ことわざ', m:'何度失敗しても屈せず立ち上がること'},
+  {w:'弱肉強食', c:'四字熟語', m:'強い者が弱い者を支配し犠牲にする世界の摂理'},
+  {w:'切磋琢磨', c:'四字熟語', m:'仲間と励まし合い学問・徳を磨くこと'},
+  {w:'心機一転', c:'四字熟語', m:'気持ちをすっかり入れ替えること'},
+  {w:'因果応報', c:'四字熟語', m:'善悪の行いに応じた報いが必ずあること'},
+  {w:'起承転結', c:'四字熟語', m:'文章や物事の構成の4段階'},
+  {w:'適材適所', c:'四字熟語', m:'人をその能力に合った場所に配置すること'},
+  {w:'石の上にも三年', c:'ことわざ', m:'辛抱強く続ければやがて報われる'},
+  {w:'急がば回れ', c:'ことわざ', m:'急ぐ時こそ確実な手段を選ぶべきだ'},
+  {w:'井の中の蛙', c:'ことわざ', m:'狭い世界しか知らず広い世界を知らない者'},
+  {w:'類は友を呼ぶ', c:'ことわざ', m:'気の合う者は自然と集まる'},
+  {w:'弘法も筆の誤り', c:'ことわざ', m:'達人でも時には失敗することがある'},
+  {w:'猿も木から落ちる', c:'ことわざ', m:'その道の達人でも失敗することがある'},
+  {w:'三人寄れば文殊の知恵', c:'ことわざ', m:'凡人でも複数集まれば良い知恵が出る'},
+  {w:'河童の川流れ', c:'ことわざ', m:'その道の名人でも失敗することがある'},
+  {w:'一石二鳥', c:'四字熟語', m:'一つの行為で二つの利益を得ること'},
+  {w:'一網打尽', c:'四字熟語', m:'一度に全ての対象を捕らえること'},
+  {w:'四面楚歌', c:'四字熟語', m:'周囲が全て敵で孤立した状況'},
+  {w:'臥薪嘗胆', c:'四字熟語', m:'目的達成のため苦難に耐え努力すること'},
+  {w:'呉越同舟', c:'四字熟語', m:'仲の悪い者同士が同じ場所に居合わせること'},
+  {w:'五里霧中', c:'四字熟語', m:'物事の状況が分からず方針が立てられない状態'},
+  {w:'我田引水', c:'四字熟語', m:'自分の都合の良いように物事を運ぶこと'},
+  {w:'温厚篤実', c:'四字熟語', m:'穏やかで人情に厚く誠実な人柄'},
+  {w:'青天霹靂', c:'四字熟語', m:'突然の予期せぬ衝撃的な出来事'},
+  {w:'画竜点睛', c:'四字熟語', m:'最後の重要な仕上げを加えること'},
+  {w:'頭が下がる', c:'慣用句', m:'感心して敬意を抱く'},
+  {w:'腹を割る', c:'慣用句', m:'本心を打ち明けて話す'},
+  {w:'肩を持つ', c:'慣用句', m:'味方をする・ひいきする'},
+  {w:'目から鱗', c:'慣用句', m:'何かの拍子に物事の本質が突然見えること'},
+  {w:'手を焼く', c:'慣用句', m:'扱いに困り苦労する'},
+  {w:'足を引っ張る', c:'慣用句', m:'人の成功や前進を妨げる'},
+  {w:'口が堅い', c:'慣用句', m:'秘密を漏らさない'},
+  {w:'胸を張る', c:'慣用句', m:'自信に満ちた態度をとる'},
+  {w:'顔が広い', c:'慣用句', m:'交友関係が広く知人が多い'},
+  {w:'目が利く', c:'慣用句', m:'物事の良し悪しを見分ける能力がある'},
+  {w:'耳が痛い', c:'慣用句', m:'弱点を突かれて聞くのがつらい'},
+  {w:'鼻が高い', c:'慣用句', m:'誇らしく自慢に思う'},
+  {w:'骨を折る', c:'慣用句', m:'苦労して尽力する'},
+  {w:'襟を正す', c:'慣用句', m:'気持ちを引き締めて事に臨む'},
+  {w:'水を差す', c:'慣用句', m:'うまく進んでいる物事を邪魔する'},
+  {w:'船をこぐ', c:'慣用句', m:'居眠りをする様子'},
+  {w:'頭を冷やす', c:'慣用句', m:'冷静さを取り戻す'},
+  {w:'歯が立たない', c:'慣用句', m:'相手が強くて全く対抗できない'},
+  {w:'灯台下暗し', c:'ことわざ', m:'身近なことはかえって気づきにくい'},
+  {w:'転ばぬ先の杖', c:'ことわざ', m:'失敗しないよう前もって準備すること'},
+];
+
+// localStorage helpers
+const ls = {
+  get(k, def) { try { return JSON.parse(localStorage.getItem(PREFIX+k)) ?? def; } catch { return def; } },
+  set(k, v) { try { localStorage.setItem(PREFIX+k, JSON.stringify(v)); } catch {} },
+};
+
+let state = {
+  current: null,
+  answered: false,
+  stats: ls.get('stats', { total: 0, correct: 0, perWord: {} }),
+  favorites: ls.get('favorites', []),
+  history: ls.get('history', {}),
+};
+
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function persist() {
+  ls.set('stats', state.stats);
+  ls.set('favorites', state.favorites);
+  ls.set('history', state.history);
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function getFiltered() {
+  const cat = document.getElementById('categoryFilter').value;
+  return cat === 'all' ? VOCAB : VOCAB.filter(v => v.c === cat);
+}
+
+function pickQuestion(pool) {
+  pool = pool || getFiltered();
+  if (pool.length === 0) return null;
+  const word = pool[Math.floor(Math.random() * pool.length)];
+  const distractors = shuffle(VOCAB.filter(v => v.w !== word.w)).slice(0, 3);
+  const choices = shuffle([word, ...distractors]);
+  return { word, choices };
+}
+
+function renderQuestion() {
+  const q = pickQuestion();
+  if (!q) {
+    document.getElementById('quizWord').textContent = '語がありません';
+    document.getElementById('choices').innerHTML = '';
+    return;
+  }
+  state.current = q;
+  state.answered = false;
+  document.getElementById('quizCategory').textContent = `[${q.word.c}]`;
+  document.getElementById('quizWord').textContent = q.word.w;
+  const choicesDiv = document.getElementById('choices');
+  choicesDiv.innerHTML = '';
+  q.choices.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn w-full text-left p-3 bg-white border-2 border-slate-300 rounded hover:border-indigo-400';
+    btn.textContent = `${i+1}. ${c.m}`;
+    btn.setAttribute('aria-label', `選択肢 ${i+1}`);
+    btn.addEventListener('click', () => handleAnswer(c, btn));
+    choicesDiv.appendChild(btn);
+  });
+  document.getElementById('result').classList.add('hidden');
+  updateFavBtn();
+}
+
+function handleAnswer(choice, btn) {
+  if (state.answered) return;
+  state.answered = true;
+  const correct = choice.w === state.current.word.w;
+  const buttons = document.querySelectorAll('#choices .choice-btn');
+  buttons.forEach(b => {
+    b.disabled = true;
+    if (b.textContent.includes(state.current.word.m)) b.classList.add('correct');
+  });
+  if (!correct) btn.classList.add('incorrect');
+
+  // stats
+  state.stats.total++;
+  if (correct) state.stats.correct++;
+  const wk = state.current.word.w;
+  if (!state.stats.perWord[wk]) state.stats.perWord[wk] = { c: 0, w: 0 };
+  if (correct) state.stats.perWord[wk].c++; else state.stats.perWord[wk].w++;
+
+  // history
+  const tk = todayKey();
+  if (!state.history[tk]) state.history[tk] = { total: 0, correct: 0 };
+  state.history[tk].total++;
+  if (correct) state.history[tk].correct++;
+
+  persist();
+
+  document.getElementById('resultMsg').textContent = correct ? '正解！' : '不正解…';
+  document.getElementById('resultMsg').className = `text-center font-bold text-lg mb-2 ${correct ? 'text-emerald-600' : 'text-rose-600'}`;
+  document.getElementById('explanation').innerHTML = `<strong>${state.current.word.w}</strong>：${state.current.word.m}`;
+  document.getElementById('result').classList.remove('hidden');
+  updateTodayScore();
+}
+
+function updateTodayScore() {
+  const h = state.history[todayKey()];
+  document.getElementById('todayScore').textContent = h ? `${h.correct}/${h.total} (${Math.round(h.correct/h.total*100)}%)` : '0/0';
+}
+
+function updateFavBtn() {
+  const w = state.current.word.w;
+  const isFav = state.favorites.includes(w);
+  const btn = document.getElementById('favBtn');
+  btn.textContent = isFav ? 'お気に入り解除' : 'お気に入り追加';
+  btn.className = `flex-1 px-3 py-2 border rounded text-sm ${isFav ? 'bg-amber-100' : ''}`;
+}
+
+document.getElementById('favBtn').addEventListener('click', () => {
+  const w = state.current.word.w;
+  const idx = state.favorites.indexOf(w);
+  if (idx >= 0) state.favorites.splice(idx, 1);
+  else {
+    if (state.favorites.length >= 20) { alert('お気に入りは 20 語まで'); return; }
+    state.favorites.push(w);
+  }
+  persist();
+  updateFavBtn();
+});
+
+document.getElementById('nextBtn').addEventListener('click', renderQuestion);
+document.getElementById('newQuestionBtn').addEventListener('click', renderQuestion);
+document.getElementById('categoryFilter').addEventListener('change', renderQuestion);
+
+// Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    if (b.dataset.tab === name) {
+      b.className = 'tab-btn px-3 py-2 rounded bg-indigo-600 text-white text-sm';
+    } else {
+      b.className = 'tab-btn px-3 py-2 rounded bg-white border text-sm';
+    }
+  });
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+  document.getElementById('tab-' + name).classList.remove('hidden');
+  if (name === 'favorites') renderFavorites();
+  if (name === 'history') renderHistory();
+  if (name === 'review') renderReviewList();
+  if (name === 'stats') renderStats();
+  if (name === 'list') renderVocabList();
+}
+
+function renderFavorites() {
+  const list = document.getElementById('favList');
+  document.getElementById('favCount').textContent = state.favorites.length;
+  if (state.favorites.length === 0) {
+    list.innerHTML = '<p class="text-sm text-slate-500">お気に入りはまだありません</p>';
+    return;
+  }
+  list.innerHTML = state.favorites.map(w => {
+    const v = VOCAB.find(x => x.w === w);
+    if (!v) return '';
+    return `<div class="p-3 border rounded bg-slate-50">
+      <div class="font-bold">${v.w} <span class="text-xs text-slate-500">[${v.c}]</span></div>
+      <div class="text-sm text-slate-700 mt-1">${v.m}</div>
+      <button data-rm="${v.w}" class="rmFav text-xs text-rose-600 mt-2">削除</button>
+    </div>`;
+  }).join('');
+  document.querySelectorAll('.rmFav').forEach(b => {
+    b.addEventListener('click', () => {
+      state.favorites = state.favorites.filter(x => x !== b.dataset.rm);
+      persist();
+      renderFavorites();
+    });
+  });
+}
+
+function renderHistory() {
+  const grid = document.getElementById('historyGrid');
+  grid.innerHTML = '';
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    days.push(k);
+  }
+  days.forEach(k => {
+    const h = state.history[k];
+    const cell = document.createElement('div');
+    cell.className = 'aspect-square rounded flex items-center justify-center text-xs';
+    if (!h) {
+      cell.classList.add('bg-slate-100');
+      cell.textContent = '―';
+    } else {
+      const rate = h.correct / h.total;
+      const bg = rate >= 0.8 ? 'bg-emerald-400' : rate >= 0.5 ? 'bg-amber-300' : 'bg-rose-300';
+      cell.classList.add(bg, 'text-white', 'font-bold');
+      cell.textContent = h.total;
+    }
+    cell.title = `${k}: ${h ? h.correct+'/'+h.total : 'なし'}`;
+    grid.appendChild(cell);
+  });
+  const detail = document.getElementById('historyDetail');
+  detail.innerHTML = days.slice().reverse().filter(k => state.history[k]).map(k => {
+    const h = state.history[k];
+    return `<div class="flex justify-between border-b py-1"><span>${k}</span><span>${h.correct}/${h.total} (${Math.round(h.correct/h.total*100)}%)</span></div>`;
+  }).join('') || '<p class="text-slate-500">履歴なし</p>';
+}
+
+function renderReviewList() {
+  const items = Object.entries(state.stats.perWord)
+    .filter(([w, s]) => s.w > 0)
+    .map(([w, s]) => ({ w, wrong: s.w, ratio: s.w / (s.c + s.w) }))
+    .sort((a, b) => b.wrong - a.wrong || b.ratio - a.ratio)
+    .slice(0, 15);
+  const div = document.getElementById('reviewList');
+  if (items.length === 0) {
+    div.innerHTML = '<p class="text-sm text-slate-500">苦手なし</p>';
+    return;
+  }
+  div.innerHTML = items.map(it => {
+    const v = VOCAB.find(x => x.w === it.w);
+    return `<div class="p-2 border rounded flex justify-between items-center"><span>${v.w} [${v.c}]</span><span class="text-sm text-rose-600">誤答 ${it.wrong} 回</span></div>`;
+  }).join('');
+}
+
+document.getElementById('startReviewBtn').addEventListener('click', () => {
+  const items = Object.entries(state.stats.perWord)
+    .filter(([w, s]) => s.w > 0)
+    .sort((a, b) => b[1].w - a[1].w)
+    .slice(0, 10)
+    .map(([w]) => VOCAB.find(x => x.w === w))
+    .filter(Boolean);
+  if (items.length === 0) {
+    alert('苦手な語がまだありません');
+    return;
+  }
+  const q = pickQuestion(items);
+  state.current = q;
+  state.answered = false;
+  switchTab('quiz');
+  document.getElementById('quizCategory').textContent = `[${q.word.c}] 苦手モード`;
+  document.getElementById('quizWord').textContent = q.word.w;
+  const choicesDiv = document.getElementById('choices');
+  choicesDiv.innerHTML = '';
+  q.choices.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn w-full text-left p-3 bg-white border-2 border-slate-300 rounded hover:border-indigo-400';
+    btn.textContent = `${i+1}. ${c.m}`;
+    btn.addEventListener('click', () => handleAnswer(c, btn));
+    choicesDiv.appendChild(btn);
+  });
+  document.getElementById('result').classList.add('hidden');
+  updateFavBtn();
+});
+
+function renderStats() {
+  const s = state.stats;
+  const rate = s.total > 0 ? Math.round(s.correct / s.total * 100) : 0;
+  const learned = Object.keys(s.perWord).length;
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="p-3 bg-indigo-50 rounded text-center"><div class="text-3xl font-bold text-indigo-700">${s.total}</div><div class="text-xs">総出題</div></div>
+    <div class="p-3 bg-emerald-50 rounded text-center"><div class="text-3xl font-bold text-emerald-700">${s.correct}</div><div class="text-xs">正解</div></div>
+    <div class="p-3 bg-amber-50 rounded text-center"><div class="text-3xl font-bold text-amber-700">${rate}%</div><div class="text-xs">正解率</div></div>
+    <div class="p-3 bg-purple-50 rounded text-center"><div class="text-3xl font-bold text-purple-700">${learned}/${VOCAB.length}</div><div class="text-xs">学習語数</div></div>
+  `;
+}
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (!confirm('全データを削除します。よろしいですか？')) return;
+  state.stats = { total: 0, correct: 0, perWord: {} };
+  state.favorites = [];
+  state.history = {};
+  persist();
+  renderStats();
+  alert('リセットしました');
+});
+
+function renderVocabList() {
+  const div = document.getElementById('vocabList');
+  div.innerHTML = VOCAB.map(v => `<div class="border-b py-2"><strong>${v.w}</strong> <span class="text-xs text-slate-500">[${v.c}]</span><br><span class="text-slate-700">${v.m}</span></div>`).join('');
+}
+
+// init
+renderQuestion();
+updateTodayScore();
+</script>
+</body>
+</html>
